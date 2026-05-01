@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phi-3 Local AI</title>
+    <style>
+        :root {
+            --gold: #d4af37;
+            --dark: #121212;
+            --glass: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            background-color: var(--dark);
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background: var(--glass);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid rgba(212, 175, 55, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8);
+        }
+
+        h2 { color: var(--gold); text-align: center; margin-top: 0; }
+
+        #status {
+            font-size: 0.85rem;
+            color: #aaa;
+            margin-bottom: 15px;
+            padding: 10px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 8px;
+            min-height: 40px;
+        }
+
+        #chat-log {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 10px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            background: rgba(0,0,0,0.2);
+        }
+
+        .input-area { display: flex; gap: 10px; }
+
+        input {
+            flex: 1;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--gold);
+            padding: 12px;
+            color: white;
+            border-radius: 8px;
+            outline: none;
+        }
+
+        button {
+            background: var(--gold);
+            color: black;
+            border: none;
+            padding: 0 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        button:disabled { background: #555; cursor: not-allowed; }
+        button:hover:not(:disabled) { transform: scale(1.05); opacity: 0.9; }
+
+        .user-msg { color: var(--gold); margin-bottom: 8px; }
+        .ai-msg { color: #e0e0e0; margin-bottom: 15px; line-height: 1.4; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Phi-3 Mini WebGPU</h2>
+    <div id="status">Verificando suporte ao WebGPU...</div>
+    
+    <div id="chat-log"></div>
+
+    <div class="input-area">
+        <input type="text" id="user-input" placeholder="Pergunte algo..." disabled>
+        <button id="send-btn" onclick="sendMessage()" disabled>Enviar</button>
+    </div>
+</div>
+
+<script type="module">
+    import * as webllm from "https://esm.run/@mlc-ai/web-llm";
+
+    const statusDisplay = document.getElementById("status");
+    const chatLog = document.getElementById("chat-log");
+    const userInput = document.getElementById("user-input");
+    const sendBtn = document.getElementById("send-btn");
+
+    // Definição do modelo Phi-3-mini
+    const selectedModel = "Phi-3-mini-4k-instruct-q4f16_1-MLC";
+    let engine;
+
+    async function init() {
+        try {
+            engine = new webllm.MLCEngine();
+            
+            engine.setInitProgressCallback((report) => {
+                statusDisplay.innerText = report.text;
+            });
+
+            await engine.reload(selectedModel);
+            
+            statusDisplay.innerText = "Pronto! IA rodando localmente.";
+            userInput.disabled = false;
+            sendBtn.disabled = false;
+        } catch (err) {
+            statusDisplay.innerText = "Erro: Certifique-se de usar o Chrome/Edge com WebGPU ativado.";
+            console.error(err);
+        }
+    }
+
+    window.sendMessage = async () => {
+        const text = userInput.value.trim();
+        if (!text) return;
+
+        userInput.value = "";
+        appendMessage("Você", text, "user-msg");
+        
+        const aiMsgDiv = appendMessage("Phi-3", "...", "ai-msg");
+        let fullReply = "";
+
+        const messages = [{ role: "user", content: text }];
+        
+        const chunks = await engine.chat.completions.create({
+            messages,
+            stream: true,
+        });
+
+        for await (const chunk of chunks) {
+            const content = chunk.choices[0]?.delta?.content || "";
+            fullReply += content;
+            aiMsgDiv.innerText = fullReply;
+            chatLog.scrollTop = chatLog.scrollHeight;
+        }
+    };
+
+    function appendMessage(sender, text, className) {
+        const div = document.createElement("div");
+        div.className = className;
+        div.innerHTML = `<strong>${sender}:</strong> <span>${text}</span>`;
+        chatLog.appendChild(div);
+        return div.querySelector("span");
+    }
+
+    init();
+</script>
+
+</body>
+</html>
